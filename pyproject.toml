@@ -126,7 +126,7 @@ python = "3.14.*"
 [tool.pixi.pypi-dependencies]
 esm = { path = ".", editable = true }
 # RGI shared engine; the native ESM package supplies PyTorch.
-rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git" }
+rgi-toolkit = { git = "https://github.com/cddlab/rgi_toolkit.git", tag = "v1.0.0" }
 
 [tool.pixi.tasks]
 build-wheel = "python -m pip wheel --no-deps -w dist ."
