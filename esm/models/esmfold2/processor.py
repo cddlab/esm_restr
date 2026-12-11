@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from esm.models.esmfold2.conformers import load_ccd
+from esm.models.esmfold2.constants import MOL_TYPE_NONPOLYMER
 from esm.models.esmfold2.output import build_molecular_complex_from_features
 from esm.models.esmfold2.prepare_input import ChainInfo, prepare_esmfold2_input
 from esm.models.esmfold2.types import (
@@ -400,7 +401,8 @@ class ESMFold2InputBuilder:
         restraints_config : dict, optional
             rgi_toolkit restraint-guided-inference config (distance + ligand conformer
             restraints). When set, restraints are applied to the x0 prediction at each
-            diffusion step. Requires ``rgi-toolkit`` and PyTorch to be installed.
+            diffusion step. A ligand with ``conformer_restraints=True`` alone applies
+            the default conformer restraints. Requires ``rgi-toolkit`` and PyTorch.
 
         Returns
         -------
@@ -423,9 +425,13 @@ class ESMFold2InputBuilder:
         # CombinedRestraints per structure from the prepared features + chain
         # metadata. The model applies restr.minimize() to the x0 prediction after
         # each diffusion step (gated on the pre-step sigma). rgi_toolkit is imported
-        # lazily so it is only required when restraints_config is provided.
+        # lazily so it is only required when restraints_config is provided or a
+        # ligand opts into conformer restraints, which alone applies their defaults.
         restr = None
-        if restraints_config:
+        if restraints_config or any(
+            chain.conformer_restraints and chain.mol_type == MOL_TYPE_NONPOLYMER
+            for chain in chain_infos
+        ):
             from rgi_toolkit.combined import CombinedRestraints
             from rgi_toolkit.config import resolve_restraints_config
             from rgi_toolkit.esmfold2.adapter import ESMFold2Adapter
@@ -439,8 +445,14 @@ class ESMFold2InputBuilder:
             restr.setup(
                 ESMFold2Adapter(features, chain_infos, res_type_names=res_type_names),
                 nbatch=num_diffusion_samples,
-                config=resolve_restraints_config(restraints_config),
+                config=(
+                    resolve_restraints_config(restraints_config)
+                    if restraints_config is not None
+                    else None
+                ),
             )
+            if not restr.is_active():
+                restr = None
 
         sampler_kwargs: dict[str, Any] = {}
         if restr is not None:
